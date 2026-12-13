@@ -1096,4 +1096,271 @@ jobs:
 
                   // === ROW 4: Otonom ===
                   findViewById<Button>(R.id.btnAuto).setOnClickListener {
-                      setPose(RobotView
+                      setPose(RobotView).setOnClickListener {
+                      if (robotView.pose == RobotView.Pose.AUTONOMOUS) {
+                          setPose(RobotView.Pose.IDLE, "IDLE")
+                          voice.speak("Mode otonom dimatikan.")
+                      } else {
+                          robotView.autonomousStep = 0
+                          robotView.autonomousTimer = 0f
+                          setPose(RobotView.Pose.AUTONOMOUS, "OTONOM")
+                          voice.speak("Mode otonom aktif. Saya akan bergerak sendiri secara berkala.")
+                      }
+                  }
+                  findViewById<Button>(R.id.btnIdle).setOnClickListener {
+                      setPose(RobotView.Pose.IDLE, "IDLE")
+                      voice.speak("Kembali ke mode diam.")
+                  }
+                  findViewById<Button>(R.id.btnReset).setOnClickListener {
+                      robotView.droneActive = false
+                      droneActive = false
+                      robotView.robotColor = Color.parseColor("#00E5FF")
+                      setPose(RobotView.Pose.IDLE, "IDLE")
+                      voice.speak("Sistem di reset ke pengaturan awal.")
+                  }
+
+                  // === ROW 5: Pengaturan ===
+                  findViewById<Button>(R.id.btnColor).setOnClickListener {
+                      val labels = colors.map { it.second }.toTypedArray()
+                      AlertDialog.Builder(this)
+                          .setTitle("Pilih Warna Robot")
+                          .setItems(labels) { _, i ->
+                              robotView.robotColor = Color.parseColor(colors[i].first)
+                              voice.speak("Warna diganti menjadi ${colors[i].second}")
+                          }.show()
+                  }
+                  findViewById<Button>(R.id.btnVoice).setOnClickListener { showVoiceList() }
+                  findViewById<Button>(R.id.btnTestVoice).setOnClickListener {
+                      voice.testVoice()
+                      setPose(RobotView.Pose.TALK, "TES SUARA", 4500)
+                  }
+
+                  // === ROW 6: Teleportasi ===
+                  findViewById<Button>(R.id.btnTeleportBT).setOnClickListener {
+                      toast("Scanning Bluetooth...")
+                      teleport.scanBluetooth(object : TeleportManager.Callback {
+                          override fun onDeviceFound(name: String, type: String) {
+                              runOnUiThread { toast("BT ditemukan: $name") }
+                          }
+                      })
+                      voice.speak("Memindai perangkat bluetooth sekitar")
+                  }
+                  findViewById<Button>(R.id.btnTeleportHS).setOnClickListener {
+                      toast("Scanning Hotspot/WiFi...")
+                      teleport.scanWifi(object : TeleportManager.Callback {
+                          override fun onDeviceFound(name: String, type: String) {
+                              if (name.isNotBlank()) runOnUiThread { toast("Hotspot: $name") }
+                          }
+                      })
+                      voice.speak("Memindai hotspot terdekat")
+                  }
+                  findViewById<Button>(R.id.btnTeleportP2P).setOnClickListener {
+                      teleport.discoverNsd(nsdManager, object : TeleportManager.Callback {
+                          override fun onDeviceFound(name: String, type: String) {
+                              runOnUiThread { toast("P2P: $name") }
+                          }
+                      })
+                      voice.speak("Memindai perangkat ARIA terdekat")
+                  }
+                  findViewById<Button>(R.id.btnTeleportQR).setOnClickListener { detectNearest() }
+
+                  findViewById<Button>(R.id.btnOpenApp).setOnClickListener { openTikTokOrLite() }
+              }
+
+              private fun showVoiceList() {
+                  val voices = voice.listVoices()
+                  if (voices.isEmpty()) { toast("Voice list kosong"); return }
+                  val names = voices.take(40).map { "${it.name}\n${it.locale}" }.toTypedArray()
+                  AlertDialog.Builder(this)
+                      .setTitle("Pilih Suara Robot")
+                      .setItems(names) { _, i ->
+                          voice.setVoice(voices[i].name)
+                          voice.speak("Suara dipilih")
+                      }.show()
+              }
+
+              private fun detectNearest() {
+                  teleport.scanBluetooth(object : TeleportManager.Callback {
+                      override fun onDeviceFound(name: String, type: String) {
+                          runOnUiThread { tvStatus.text = "Nearest ($type): $name" }
+                      }
+                  })
+                  teleport.scanWifi(object : TeleportManager.Callback {
+                      override fun onDeviceFound(name: String, type: String) {
+                          if (name.isNotBlank()) runOnUiThread { tvStatus.text = "Nearest WiFi: $name" }
+                      }
+                  })
+                  teleport.discoverNsd(nsdManager, object : TeleportManager.Callback {
+                      override fun onDeviceFound(name: String, type: String) {
+                          runOnUiThread { tvStatus.text = "Nearest P2P: $name" }
+                      }
+                  })
+                  voice.speak("Mendeteksi perangkat terdekat untuk teleportasi")
+              }
+
+              private fun openTikTokOrLite() {
+                  val pm = packageManager
+                  val tiktok = pm.getLaunchIntentForPackage("com.zhiliaoapp.musically")
+                  val tiktokLite = pm.getLaunchIntentForPackage("com.tiktok.lite.go")
+                  when {
+                      tiktok != null && tiktokLite != null -> {
+                          AlertDialog.Builder(this)
+                              .setTitle("Pilih TikTok")
+                              .setItems(arrayOf("TikTok", "TikTok Lite")) { _, i ->
+                                  startActivity(if (i == 0) tiktok else tiktokLite)
+                              }.show()
+                      }
+                      tiktok != null -> startActivity(tiktok)
+                      tiktokLite != null -> startActivity(tiktokLite)
+                      else -> {
+                          toast("TikTok tidak terinstall - membuka Play Store")
+                          try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.zhiliaoapp.musically"))) } catch (_: Exception) {}
+                      }
+                  }
+              }
+
+              private fun setupSpeech() {
+                  if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("Speech recognizer tidak tersedia"); return }
+                  speech = SpeechRecognizer.createSpeechRecognizer(this)
+                  val listener = object : RecognitionListener {
+                      override fun onReadyForSpeech(p: Bundle?) {}
+                      override fun onBeginningOfSpeech() {}
+                      override fun onRmsChanged(rmsdB: Float) {}
+                      override fun onBufferReceived(buffer: ByteArray?) {}
+                      override fun onEndOfSpeech() {}
+                      override fun onError(error: Int) { restartListening() }
+                      override fun onResults(results: Bundle?) {
+                          val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.lowercase() ?: ""
+                          handleVoice(text)
+                          restartListening()
+                      }
+                      override fun onPartialResults(partialResults: Bundle?) {}
+                      override fun onEvent(eventType: Int, params: Bundle?) {}
+                  }
+                  speech.setRecognitionListener(listener)
+                  restartListening()
+              }
+
+              private var speechActive = false
+              private fun restartListening() {
+                  if (speechActive) return
+                  speechActive = true
+                  val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("id", "ID").toLanguageTag())
+                      putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                  }
+                  try { speech.startListening(intent) } catch (_: Exception) {}
+                  speechActive = false
+              }
+
+              private fun handleVoice(text: String) {
+                  if (text.isBlank()) return
+                  tvStatus.text = "Anda: $text"
+                  when {
+                      text.contains("menari") || text.contains("dansa") || text.contains("dance") -> {
+                          setPose(RobotView.Pose.DANCE, "MENARI", 5000); voice.speak("Ayo berdansa!")
+                      }
+                      text.contains("melambai") || text.contains("lambai") || text.contains("bye") -> {
+                          setPose(RobotView.Pose.WAVE, "MELAMBAI", 2500); voice.speak("Sampai jumpa!")
+                      }
+                      text.contains("pertunjukan") || text.contains("show") || text.contains("pamer") -> {
+                          setPose(RobotView.Pose.SHOW, "PERTUNJUKAN", 7000); voice.speak("Nikmati pertunjukan!")
+                      }
+                      text.contains("siaga") || text.contains("standby") -> {
+                          setPose(RobotView.Pose.STANDBY, "SIAGA"); voice.speak("Sistem siaga.")
+                      }
+                      text.contains("bicara") || text.contains("ngomong") || text.contains("talk") -> {
+                          setPose(RobotView.Pose.TALK, "BICARA", 5000); voice.speak("Halo, saya sedang berbicara kepada Anda.")
+                      }
+                      text.contains("otonom") || text.contains("otomatis") -> {
+                          robotView.autonomousStep = 0; robotView.autonomousTimer = 0f
+                          setPose(RobotView.Pose.AUTONOMOUS, "OTONOM"); voice.speak("Mode otonom aktif.")
+                      }
+                      text.contains("fokus") || text.contains("dekat") || text.contains("focus") -> {
+                          setPose(RobotView.Pose.FOCUS_NEAR, "FOKUS DEKAT", 4000); voice.speak("Fokus jarak dekat.")
+                      }
+                      text.contains("sapa") || text.contains("greet") -> {
+                          setPose(RobotView.Pose.GREET, "SAPA", 3000); voice.speak("Selamat datang!")
+                      }
+                      text.contains("hormat") || text.contains("siap") -> {
+                          setPose(RobotView.Pose.SALUTE, "HORMAT", 2000); voice.speak("Siap komandan!")
+                      }
+                      text.contains("drone") -> {
+                          droneActive = !droneActive; robotView.droneActive = droneActive
+                          voice.speak(if (droneActive) "Drone aktif" else "Drone nonaktif")
+                      }
+                      text.contains("warna") -> voice.speak("Silakan pilih warna pada menu")
+                      text.contains("tiktok lite") || text.contains("tik tok lite") || text.contains("tiktok liter") -> {
+                          voice.speak("Membuka TikTok Lite")
+                          packageManager.getLaunchIntentForPackage("com.tiktok.lite.go")?.let { startActivity(it) } ?: toast("TikTok Lite tidak ada")
+                      }
+                      text.contains("tiktok") || text.contains("tik tok") || text.contains("tiktik") -> {
+                          voice.speak("Membuka TikTok")
+                          packageManager.getLaunchIntentForPackage("com.zhiliaoapp.musically")?.let { startActivity(it) } ?: toast("TikTok tidak ada")
+                      }
+                      text.contains("teleport") || text.contains("teleportasi") -> detectNearest()
+                      text.contains("buka ") -> {
+                          val name = text.substringAfter("buka ").trim()
+                          openAnyApp(name)
+                      }
+                  }
+              }
+
+              private fun openAnyApp(query: String) {
+                  if (query.isBlank()) return
+                  val pm = packageManager
+                  val intents = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                  val lowered = query.lowercase()
+                  val candidates = intents.mapNotNull { app ->
+                      val label = pm.getApplicationLabel(app).toString()
+                      if (label.lowercase().contains(lowered)) label to app.packageName else null
+                  }.sortedBy { it.first.length }
+                  when {
+                      candidates.size == 1 -> {
+                          val (label, pkg) = candidates[0]
+                          pm.getLaunchIntentForPackage(pkg)?.let { startActivity(it); voice.speak("Membuka $label") }
+                      }
+                      candidates.size > 1 -> {
+                          val labels = candidates.map { it.first }.toTypedArray()
+                          AlertDialog.Builder(this)
+                              .setTitle("Pilih aplikasi \"$query\"")
+                              .setItems(labels) { _, i ->
+                                  val (label, pkg) = candidates[i]
+                                  pm.getLaunchIntentForPackage(pkg)?.let { startActivity(it); voice.speak("Membuka $label") }
+                              }.show()
+                      }
+                      else -> {
+                          toast("Aplikasi \"$query\" tidak ditemukan")
+                          voice.speak("Aplikasi $query tidak ditemukan")
+                      }
+                  }
+              }
+
+              private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+              override fun onDestroy() {
+                  try { speech.destroy() } catch (_: Exception) {}
+                  voice.shutdown()
+                  analyzerExecutor.shutdown()
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+      - name: Write gradle wrapper
+        run: |
+          gradle wrapper --gradle-version 8.5 || true
+          if [ ! -f gradlew ]; then
+            echo "Wrapper missing, using system gradle"
+          fi
+
+      - name: Build APK (Debug)
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew && ./gradlew assembleDebug --no-daemon; else gradle assembleDebug --no-daemon; fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARIA-Jarvis-APK
+          path: app/build/outputs/apk/debug/*.apk
