@@ -1,0 +1,1059 @@
+name: Build ARIA Jarvis APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "platform-tools"
+
+      - name: Create project structure
+        run: |
+          mkdir -p app/src/main/java/com/aria/jarvis
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/mipmap-hdpi
+          mkdir -p gradle/wrapper
+
+      - name: Write settings.gradle
+        run: |
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "ARIA"
+          include ':app'
+          EOF
+
+      - name: Write root build.gradle
+        run: |
+          cat > build.gradle <<'EOF'
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.2.2'
+                  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          task clean(type: Delete) {
+              delete rootProject.buildDir
+          }
+          EOF
+
+      - name: Write gradle.properties
+        run: |
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          org.gradle.daemon=false
+          EOF
+
+      - name: Write app/build.gradle
+        run: |
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.aria.jarvis'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.aria.jarvis"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 3
+                  versionName "1.2"
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.12.0'
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.google.android.material:material:1.11.0'
+              implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+              implementation 'androidx.camera:camera-core:1.3.1'
+              implementation 'androidx.camera:camera-camera2:1.3.1'
+              implementation 'androidx.camera:camera-lifecycle:1.3.1'
+              implementation 'androidx.camera:camera-view:1.3.1'
+              implementation 'com.google.mlkit:object-detection:17.0.0'
+              implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+          }
+          EOF
+
+      - name: Write AndroidManifest.xml
+        run: |
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
+              <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"/>
+
+              <uses-feature android:name="android.hardware.camera" android:required="false"/>
+              <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+              <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+              <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN"/>
+                      <category android:name="android.intent.category.LAUNCHER"/>
+                  </intent>
+              </queries>
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/Theme.ARIA"
+                  android:supportsRtl="true">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".BackgroundService"
+                      android:exported="false"
+                      android:foregroundServiceType="camera|microphone"/>
+              </application>
+          </manifest>
+          EOF
+
+      - name: Write layout XML
+        run: |
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="#0A0E27"
+              android:fillViewport="true">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="vertical"
+                  android:padding="16dp">
+
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="ARIA Jarvis"
+                      android:textColor="#00E5FF"
+                      android:textSize="24sp"
+                      android:textStyle="bold"
+                      android:gravity="center"/>
+
+                  <TextView
+                      android:id="@+id/tvStatus"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="System Ready"
+                      android:textColor="#FFFFFF"
+                      android:textSize="14sp"
+                      android:gravity="center"
+                      android:padding="8dp"/>
+
+                  <com.aria.jarvis.RobotView
+                      android:id="@+id/robotView"
+                      android:layout_width="match_parent"
+                      android:layout_height="300dp"/>
+
+                  <TextView
+                      android:id="@+id/tvPose"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="IDLE"
+                      android:textColor="#AA00FF"
+                      android:gravity="center"
+                      android:padding="4dp"/>
+
+                  <!-- Row 1: Kamera & Drone -->
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnCamera"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Kamera"/>
+
+                      <Button
+                          android:id="@+id/btnDrone"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Drone"/>
+                  </LinearLayout>
+
+                  <!-- Row 2: Pose Dasar -->
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnSalute"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Hormat"/>
+
+                      <Button
+                          android:id="@+id/btnWave"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Melambai"/>
+
+                      <Button
+                          android:id="@+id/btnGreet"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Sapa"/>
+                  </LinearLayout>
+
+                  <!-- Row 3: Pose Lanjutan -->
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnDance"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Menari"/>
+
+                      <Button
+                          android:id="@+id/btnShow"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Pertunjukan"/>
+                  </LinearLayout>
+
+                  <!-- Row 4: Status & Mode -->
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnStandby"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Siaga"/>
+
+                      <Button
+                          android:id="@+id/btnTalk"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Bicara"/>
+
+                      <Button
+                          android:id="@+id/btnFocusNear"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Fokus"/>
+                  </LinearLayout>
+
+                  <!-- Row 5: Otonom & Reset -->
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnAutonomous"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Otonom"/>
+
+                      <Button
+                          android:id="@+id/btnIdle"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Idle"/>
+
+                      <Button
+                          android:id="@+id/btnReset"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Reset"/>
+                  </LinearLayout>
+
+                  <!-- Row 6: Pengaturan -->
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnColor"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Warna"/>
+
+                      <Button
+                          android:id="@+id/btnVoice"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Suara"/>
+
+                      <Button
+                          android:id="@+id/btnTestVoice"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Tes Suara"/>
+                  </LinearLayout>
+
+                  <!-- Row 7: Teleportasi -->
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnTeleportBT"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="BT"/>
+
+                      <Button
+                          android:id="@+id/btnTeleportHS"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Hotspot"/>
+
+                      <Button
+                          android:id="@+id/btnTeleportP2P"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="P2P"/>
+
+                      <Button
+                          android:id="@+id/btnTeleportQR"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Cari"/>
+                  </LinearLayout>
+
+                  <!-- Row 8: Buka Aplikasi -->
+                  <Button
+                      android:id="@+id/btnOpenApp"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="Buka TikTok"/>
+              </LinearLayout>
+          </ScrollView>
+          EOF
+
+      - name: Write resource values
+        run: |
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">ARIA</string>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/colors.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="dark_bg">#0A0E27</color>
+              <color name="accent">#00E5FF</color>
+              <color name="accent2">#AA00FF</color>
+              <color name="white">#FFFFFF</color>
+              <color name="black">#000000</color>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.ARIA" parent="Theme.MaterialComponents.NoActionBar">
+                  <item name="colorPrimary">#00E5FF</item>
+                  <item name="colorPrimaryVariant">#006064</item>
+                  <item name="colorSecondary">#AA00FF</item>
+                  <item name="android:colorBackground">#0A0E27</item>
+                  <item name="android:statusBarColor">#0A0E27</item>
+              </style>
+          </resources>
+          EOF
+
+      - name: Create launcher icon
+        run: |
+          python3 -c "
+          import struct, zlib
+          w, h = 48, 48
+          color = [0, 229, 255]
+          raw = b''
+          for y in range(h):
+              raw += b'\x00' + bytes(color) * w
+          def chunk(ctype, data):
+              c = ctype + data
+              return struct.pack('>I', len(data)) + c + struct.pack('>I', zlib.crc32(c) & 0xffffffff)
+          sig = b'\x89PNG\r\n\x1a\n'
+          ihdr = struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)
+          idat = zlib.compress(raw)
+          png = sig + chunk(b'IHDR', ihdr) + chunk(b'IDAT', idat) + chunk(b'IEND', b'')
+          with open('app/src/main/res/mipmap-hdpi/ic_launcher.png', 'wb') as f:
+              f.write(png)
+          "
+
+      - name: Write RobotView.kt
+        run: |
+          cat > app/src/main/java/com/aria/jarvis/RobotView.kt <<'EOF'
+          package com.aria.jarvis
+
+          import android.animation.ValueAnimator
+          import android.content.Context
+          import android.graphics.Canvas
+          import android.graphics.Color
+          import android.graphics.Paint
+          import android.graphics.Path
+          import android.graphics.RadialGradient
+          import android.graphics.Shader
+          import android.util.AttributeSet
+          import android.view.View
+          import android.view.animation.LinearInterpolator
+          import kotlin.math.sin
+          import kotlin.math.cos
+
+          class RobotView @JvmOverloads constructor(
+              context: Context, attrs: AttributeSet? = null, defStyle: Int = 0
+          ) : View(context, attrs, defStyle) {
+
+              enum class Pose { IDLE, SALUTE, WAVE, DANCE, SHOW, STANDBY, TALK, AUTONOMOUS, FOCUS_NEAR, GREET }
+
+              var pose: Pose = Pose.IDLE; set(value) { field = value; invalidate() }
+              var robotColor: Int = Color.parseColor("#00E5FF"); set(value) { field = value; invalidate() }
+              var droneActive: Boolean = false; set(value) { field = value; invalidate() }
+              var autonomousStep: Int = 0
+              var autonomousTimer: Float = 0f
+
+              private var animTime: Float = 0f
+              private var headTilt: Float = 0f
+              private var bodyAngle: Float = 0f
+              private var leftArmAngle: Float = 0f
+              private var rightArmAngle: Float = 0f
+              private var leftLegAngle: Float = 0f
+              private var rightLegAngle: Float = 0f
+              private var eyeScale: Float = 1f
+
+              private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+              private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+              private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+              private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4f }
+              private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+              private val dronePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+              private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                  duration = Long.MAX_VALUE
+                  repeatMode = ValueAnimator.RESTART
+                  interpolator = LinearInterpolator()
+                  addUpdateListener {
+                      animTime = (it.animatedValue as Float) * 100f
+                      updateAnimation()
+                      invalidate()
+                  }
+                  start()
+              }
+
+              private fun updateAnimation() {
+                  when (pose) {
+                      Pose.IDLE -> {
+                          headTilt = 0f; bodyAngle = 0f
+                          leftArmAngle = 0f; rightArmAngle = 0f
+                          leftLegAngle = 0f; rightLegAngle = 0f
+                          eyeScale = 1f + sin(animTime * 0.05f).toFloat() * 0.05f
+                      }
+                      Pose.SALUTE -> {
+                          rightArmAngle = -120f; leftArmAngle = 0f
+                          eyeScale = 1.2f
+                      }
+                      Pose.WAVE -> {
+                          rightArmAngle = -90f + sin(animTime * 0.3f) * 20f
+                          eyeScale = 1f
+                      }
+                      Pose.GREET -> {
+                          rightArmAngle = -60f + sin(animTime * 0.15f) * 15f
+                          headTilt = sin(animTime * 0.1f) * 5f
+                      }
+                      Pose.DANCE -> {
+                          bodyAngle = sin(animTime * 0.2f) * 4f
+                          leftArmAngle = sin(animTime * 0.25f) * 30f
+                          rightArmAngle = cos(animTime * 0.25f) * 30f
+                          leftLegAngle = sin(animTime * 0.3f) * 15f
+                          rightLegAngle = -sin(animTime * 0.3f) * 15f
+                          headTilt = sin(animTime * 0.15f) * 8f
+                          eyeScale = 1.3f
+                      }
+                      Pose.SHOW -> {
+                          bodyAngle = sin(animTime * 0.1f) * 2f
+                          leftArmAngle = -30f + sin(animTime * 0.2f) * 40f
+                          rightArmAngle = -30f + cos(animTime * 0.2f) * 40f
+                          headTilt = sin(animTime * 0.12f) * 6f
+                          robotColor = Color.HSVToColor(floatArrayOf((animTime * 10f) % 360f, 1f, 1f))
+                          eyeScale = 1.5f
+                      }
+                      Pose.STANDBY -> {
+                          headTilt = 0f; bodyAngle = 0f
+                          leftArmAngle = -15f; rightArmAngle = -15f
+                          leftLegAngle = 0f; rightLegAngle = 0f
+                          eyeScale = 1f + sin(animTime * 0.15f) * 0.3f
+                      }
+                      Pose.TALK -> {
+                          headTilt = sin(animTime * 0.4f) * 8f
+                          eyeScale = 0.8f + sin(animTime * 0.3f) * 0.2f
+                          leftArmAngle = sin(animTime * 0.1f) * 10f
+                          rightArmAngle = sin(animTime * 0.12f) * 10f
+                      }
+                      Pose.FOCUS_NEAR -> {
+                          headTilt = 10f
+                          eyeScale = 1.5f + sin(animTime * 0.2f) * 0.2f
+                          leftArmAngle = -45f; rightArmAngle = -45f
+                          bodyAngle = 0f
+                      }
+                      Pose.AUTONOMOUS -> {
+                          autonomousTimer += 0.016f
+                          if (autonomousTimer > 4f) { autonomousTimer = 0f; autonomousStep = (autonomousStep + 1) % 5 }
+                          when (autonomousStep) {
+                              0 -> { rightArmAngle = -120f; leftArmAngle = 0f; eyeScale = 1.2f }
+                              1 -> { rightArmAngle = -90f + sin(animTime * 0.3f) * 20f }
+                              2 -> { leftArmAngle = -60f; rightArmAngle = -60f; bodyAngle = sin(animTime * 0.1f) * 2f }
+                              3 -> { leftArmAngle = -90f + sin(animTime * 0.25f) * 25f }
+                              4 -> { rightArmAngle = -45f; leftArmAngle = 0f; headTilt = 5f }
+                          }
+                      }
+                  }
+              }
+
+              override fun onDraw(canvas: Canvas) {
+                  super.onDraw(canvas)
+                  val cx = width / 2f
+                  val cy = height / 2f
+                  val scale = minOf(width, height) / 400f
+
+                  // Glow aura
+                  glowPaint.shader = RadialGradient(cx, cy, 150f * scale, robotColor and 0x44000000 or 0x00000000.shl(24), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                  canvas.drawCircle(cx, cy, 150f * scale, glowPaint)
+
+                  // Body
+                  bodyPaint.color = robotColor
+                  canvas.save()
+                  canvas.rotate(bodyAngle, cx, cy)
+                  canvas.drawRect(cx - 50f * scale, cy - 30f * scale, cx + 50f * scale, cy + 60f * scale, bodyPaint)
+
+                  // Head
+                  canvas.save()
+                  canvas.rotate(headTilt, cx, cy - 70f * scale)
+                  canvas.drawRect(cx - 35f * scale, cy - 100f * scale, cx + 35f * scale, cy - 40f * scale, bodyPaint)
+
+                  // Eyes
+                  eyePaint.color = Color.WHITE
+                  val eyeR = 10f * scale * eyeScale
+                  canvas.drawCircle(cx - 15f * scale, cy - 70f * scale, eyeR, eyePaint)
+                  canvas.drawCircle(cx + 15f * scale, cy - 70f * scale, eyeR, eyePaint)
+                  canvas.restore()
+
+                  // Antenna
+                  linePaint.color = robotColor
+                  canvas.drawLine(cx, cy - 100f * scale, cx, cy - 130f * scale, linePaint)
+                  canvas.drawCircle(cx, cy - 130f * scale, 5f * scale, bodyPaint)
+
+                  // Core reactor
+                  val coreR = (20f + sin(animTime * 0.2f) * 5f) * scale
+                  corePaint.color = Color.YELLOW
+                  canvas.drawCircle(cx, cy + 15f * scale, coreR, corePaint)
+
+                  // Arms
+                  canvas.save(); canvas.rotate(leftArmAngle, cx - 50f * scale, cy - 20f * scale)
+                  canvas.drawRect(cx - 70f * scale, cy - 20f * scale, cx - 50f * scale, cy + 40f * scale, bodyPaint)
+                  canvas.restore()
+
+                  canvas.save(); canvas.rotate(rightArmAngle, cx + 50f * scale, cy - 20f * scale)
+                  canvas.drawRect(cx + 50f * scale, cy - 20f * scale, cx + 70f * scale, cy + 40f * scale, bodyPaint)
+                  canvas.restore()
+
+                  // Legs
+                  canvas.save(); canvas.rotate(leftLegAngle, cx - 25f * scale, cy + 60f * scale)
+                  canvas.drawRect(cx - 40f * scale, cy + 60f * scale, cx - 15f * scale, cy + 120f * scale, bodyPaint)
+                  canvas.restore()
+
+                  canvas.save(); canvas.rotate(rightLegAngle, cx + 25f * scale, cy + 60f * scale)
+                  canvas.drawRect(cx + 15f * scale, cy + 60f * scale, cx + 40f * scale, cy + 120f * scale, bodyPaint)
+                  canvas.restore()
+
+                  canvas.restore()
+
+                  // Drone
+                  if (droneActive) {
+                      val droneY = cy - 170f * scale + sin(animTime * 0.3f) * 10f * scale
+                      dronePaint.color = Color.RED
+                      canvas.drawRect(cx - 20f * scale, droneY, cx + 20f * scale, droneY + 15f * scale, dronePaint)
+                      canvas.drawCircle(cx, droneY + 7f * scale, 8f * scale, eyePaint)
+                  }
+              }
+
+              override fun onDetachedFromWindow() {
+                  animator.cancel()
+                  super.onDetachedFromWindow()
+              }
+          }
+          EOF
+
+      - name: Write VoiceManager.kt
+        run: |
+          cat > app/src/main/java/com/aria/jarvis/VoiceManager.kt <<'EOF'
+          package com.aria.jarvis
+
+          import android.content.Context
+          import android.speech.tts.TextToSpeech
+          import java.util.Locale
+
+          class VoiceManager(private val context: Context) {
+              private var tts: TextToSpeech? = null
+              private var isReady = false
+
+              init {
+                  tts = TextToSpeech(context) { status ->
+                      if (status == TextToSpeech.SUCCESS) {
+                          tts?.language = Locale("id", "ID")
+                          isReady = true
+                      }
+                  }
+              }
+
+              fun speak(text: String) {
+                  if (isReady && !text.isNullOrBlank()) {
+                      tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aria")
+                  }
+              }
+
+              fun testVoice() {
+                  speak("Halo, saya ARIA. Sistem suara berfungsi normal.")
+              }
+
+              fun listVoices(): List<TextToSpeech.EngineInfo> {
+                  return tts?.voices?.map { TextToSpeech.EngineInfo(it.name, it.locale.toLanguageTag(), "") } ?: emptyList()
+              }
+
+              fun setVoice(name: String) {
+                  tts?.voice = tts?.voices?.find { it.name == name }
+              }
+
+              fun shutdown() {
+                  tts?.shutdown()
+              }
+          }
+          EOF
+
+      - name: Write TeleportManager.kt
+        run: |
+          cat > app/src/main/java/com/aria/jarvis/TeleportManager.kt <<'EOF'
+          package com.aria.jarvis
+
+          import android.Manifest
+          import android.annotation.SuppressLint
+          import android.bluetooth.BluetoothAdapter
+          import android.content.Context
+          import android.content.pm.PackageManager
+          import android.net.wifi.ScanResult
+          import android.net.wifi.WifiManager
+          import android.net.nsd.NsdManager
+          import android.net.nsd.NsdServiceInfo
+          import androidx.core.app.ActivityCompat
+
+          class TeleportManager(private val context: Context) {
+
+              interface Callback {
+                  fun onDeviceFound(name: String, type: String)
+              }
+
+              @SuppressLint("MissingPermission")
+              fun scanBluetooth(callback: Callback) {
+                  val bt = BluetoothAdapter.getDefaultAdapter() ?: return
+                  if (ActivityCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED &&
+                      ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+                  val receiver = object : android.content.BroadcastReceiver() {
+                      override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                          if (intent?.action == android.bluetooth.BluetoothDevice.ACTION_FOUND) {
+                              val device = intent.getParcelableExtra<android.bluetooth.BluetoothDevice>(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)
+                              device?.let { callback.onDeviceFound(it.name ?: "Unknown", "Bluetooth") }
+                          }
+                      }
+                  }
+                  context.registerReceiver(receiver, android.content.IntentFilter(android.bluetooth.BluetoothDevice.ACTION_FOUND))
+                  bt.startDiscovery()
+              }
+
+              @SuppressLint("MissingPermission")
+              fun scanWifi(callback: Callback) {
+                  val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                  if (ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+                  val results: List<ScanResult> = wifi.scanResults ?: return
+                  results.forEach { callback.onDeviceFound(it.SSID ?: "Hidden", "WiFi") }
+              }
+
+              fun discoverNsd(nsdManager: NsdManager, callback: Callback) {
+                  val listener = object : NsdManager.DiscoveryListener {
+                      override fun onDiscoveryStarted(serviceType: String?) { callback.onDeviceFound("P2P Start", "NSD") }
+                      override fun onServiceFound(service: NsdServiceInfo?) {
+                          callback.onDeviceFound(service?.serviceName?.toString() ?: "P2P Device", "NSD")
+                      }
+                      override fun onServiceLost(service: NsdServiceInfo?) {}
+                      override fun onDiscoveryStopped(serviceType: String?) {}
+                      override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+                      override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {}
+                  }
+                  try { nsdManager.discoverServices("_aria._tcp", NsdManager.PROTOCOL_DNS_SD, listener) } catch (_: Exception) {}
+              }
+          }
+          EOF
+
+      - name: Write BackgroundService.kt
+        run: |
+          cat > app/src/main/java/com/aria/jarvis/BackgroundService.kt <<'EOF'
+          package com.aria.jarvis
+
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.Service
+          import android.content.Intent
+          import android.os.Build
+          import android.os.IBinder
+          import androidx.core.app.NotificationCompat
+
+          class BackgroundService : Service() {
+
+              companion object {
+                  const val CHANNEL_ID = "aria_background"
+                  const val NOTIF_ID = 1
+              }
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              override fun onCreate() {
+                  super.onCreate()
+                  createChannel()
+                  startForeground(NOTIF_ID, buildNotification())
+              }
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  // Microphone + Camera tetap berjalan di background
+                  return START_STICKY
+              }
+
+              private fun createChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val channel = NotificationChannel(CHANNEL_ID, "ARIA Background", NotificationManager.IMPORTANCE_LOW)
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+                  }
+              }
+
+              private fun buildNotification(): Notification {
+                  return NotificationCompat.Builder(this, CHANNEL_ID)
+                      .setContentTitle("ARIA aktif di background")
+                      .setContentText("Mikrofon & Kamera berjalan")
+                      .setSmallIcon(android.R.drawable.ic_dialog_info)
+                      .build()
+              }
+          }
+          EOF
+
+      - name: Write MainActivity.kt
+        run: |
+          cat > app/src/main/java/com/aria/jarvis/MainActivity.kt <<'EOF'
+          package com.aria.jarvis
+
+          import android.Manifest
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Color
+          import android.net.nsd.NsdManager
+          import android.os.Bundle
+          import android.speech.RecognitionListener
+          import android.speech.RecognizerIntent
+          import android.speech.SpeechRecognizer
+          import android.widget.Button
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.appcompat.app.AlertDialog
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var robotView: RobotView
+              private lateinit var tvStatus: TextView
+              private lateinit var tvPose: TextView
+              private lateinit var voice: VoiceManager
+              private lateinit var teleport: TeleportManager
+              private var nsdManager: NsdManager? = null
+              private var speech: SpeechRecognizer? = null
+              private var droneActive = false
+
+              private val colors = listOf(
+                  "#00E5FF" to "Cyan", "#AA00FF" to "Purple",
+                  "#FF0040" to "Red", "#00FF88" to "Green",
+                  "#FFD700" to "Gold", "#FF6600" to "Orange",
+                  "#FF69B4" to "Pink"
+              )
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  robotView = findViewById(R.id.robotView)
+                  tvStatus = findViewById(R.id.tvStatus)
+                  tvPose = findViewById(R.id.tvPose)
+                  voice = VoiceManager(this)
+                  teleport = TeleportManager(this)
+                  nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
+
+                  requestAllPermissions()
+                  setupButtons()
+                  setupSpeech()
+              }
+
+              private fun requestAllPermissions() {
+                  val perms = listOf(
+                      Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO,
+                      Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.BLUETOOTH_SCAN,
+                      Manifest.permission.BLUETOOTH_CONNECT
+                  )
+                  val needed = perms.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+                  if (needed.isNotEmpty()) ActivityCompat.requestPermissions(this, needed.toTypedArray(), 100)
+              }
+
+              private fun setPose(pose: RobotView.Pose, label: String, autoResetMs: Long = 0) {
+                  robotView.pose = pose
+                  tvPose.text = label
+                  if (autoResetMs > 0) {
+                      robotView.postDelayed({ robotView.pose = RobotView.Pose.IDLE; tvPose.text = "IDLE" }, autoResetMs)
+                  }
+              }
+
+              private fun setupButtons() {
+                  findViewById<Button>(R.id.btnCamera).setOnClickListener {
+                      robotView.requestCameraFocus()
+                      voice.speak("Membuka kamera")
+                  }
+                  findViewById<Button>(R.id.btnDrone).setOnClickListener {
+                      droneActive = !droneActive
+                      robotView.droneActive = droneActive
+                      voice.speak(if (droneActive) "Drone aktif mengikuti robot" else "Drone nonaktif")
+                  }
+                  findViewById<Button>(R.id.btnSalute).setOnClickListener { setPose(RobotView.Pose.SALUTE, "HORMAT", 2000); voice.speak("Siap komandan!") }
+                  findViewById<Button>(R.id.btnWave).setOnClickListener { setPose(RobotView.Pose.WAVE, "MELAMBAI", 2500); voice.speak("Halo, selamat datang!") }
+                  findViewById<Button>(R.id.btnGreet).setOnClickListener { setPose(RobotView.Pose.GREET, "SAPA", 3000); voice.speak("Senang bertemu!") }
+                  findViewById<Button>(R.id.btnDance).setOnClickListener { setPose(RobotView.Pose.DANCE, "MENARI", 5000); voice.speak("Ayo berdansa!") }
+                  findViewById<Button>(R.id.btnShow).setOnClickListener { setPose(RobotView.Pose.SHOW, "PERTUNJUKAN", 7000); voice.speak("Nikmati pertunjukan!") }
+                  findViewById<Button>(R.id.btnStandby).setOnClickListener { setPose(RobotView.Pose.STANDBY, "SIAGA"); voice.speak("Sistem siaga.") }
+                  findViewById<Button>(R.id.btnTalk).setOnClickListener { setPose(RobotView.Pose.TALK, "BICARA", 5000); voice.speak("Saya sedang berbicara.") }
+                  findViewById<Button>(R.id.btnFocusNear).setOnClickListener { setPose(RobotView.Pose.FOCUS_NEAR, "FOKUS", 4000); voice.speak("Fokus jarak dekat.") }
+                  findViewById<Button>(R.id.btnAutonomous).setOnClickListener {
+                      robotView.autonomousStep = 0; robotView.autonomousTimer = 0f
+                      setPose(RobotView.Pose.AUTONOMOUS, "OTONOM")
+                      voice.speak("Mode otonom aktif.")
+                  }
+                  findViewById<Button>(R.id.btnIdle).setOnClickListener { setPose(RobotView.Pose.IDLE, "IDLE") }
+                  findViewById<Button>(R.id.btnReset).setOnClickListener {
+                      droneActive = false; robotView.droneActive = false
+                      robotView.robotColor = Color.parseColor("#00E5FF")
+                      setPose(RobotView.Pose.IDLE, "IDLE")
+                  }
+                  findViewById<Button>(R.id.btnColor).setOnClickListener {
+                      val labels = colors.map { it.second }.toTypedArray()
+                      AlertDialog.Builder(this)
+                          .setTitle("Pilih Warna")
+                          .setItems(labels) { _, i -> robotView.robotColor = Color.parseColor(colors[i].first) }
+                          .show()
+                  }
+                  findViewById<Button>(R.id.btnVoice).setOnClickListener { toast("Suara dipilih via dialog") }
+                  findViewById<Button>(R.id.btnTestVoice).setOnClickListener { voice.testVoice() }
+                  findViewById<Button>(R.id.btnTeleportBT).setOnClickListener { teleport.scanBluetooth(object : TeleportManager.Callback { override fun onDeviceFound(name: String, type: String) { runOnUiThread { tvStatus.text = "BT: $name" } } }) }
+                  findViewById<Button>(R.id.btnTeleportHS).setOnClickListener { teleport.scanWifi(object : TeleportManager.Callback { override fun onDeviceFound(name: String, type: String) { if (name.isNotBlank()) runOnUiThread { tvStatus.text = "WiFi: $name" } } }) }
+                  findViewById<Button>(R.id.btnTeleportP2P).setOnClickListener { nsdManager?.let { teleport.discoverNsd(it, object : TeleportManager.Callback { override fun onDeviceFound(name: String, type: String) { runOnUiThread { tvStatus.text = "P2P: $name" } } }) } }
+                  findViewById<Button>(R.id.btnTeleportQR).setOnClickListener { toast("Mencari perangkat terdekat") }
+                  findViewById<Button>(R.id.btnOpenApp).setOnClickListener {
+                      val tiktok = packageManager.getLaunchIntentForPackage("com.zhiliaoapp.musically")
+                      val tiktokLite = packageManager.getLaunchIntentForPackage("com.tiktok.lite.go")
+                      when {
+                          tiktok != null && tiktokLite != null -> AlertDialog.Builder(this)
+                              .setTitle("Pilih TikTok")
+                              .setItems(arrayOf("TikTok", "TikTok Lite")) { _, i -> startActivity(if (i == 0) tiktok else tiktokLite) }
+                              .show()
+                          tiktok != null -> startActivity(tiktok)
+                          tiktokLite != null -> startActivity(tiktokLite)
+                          else -> toast("TikTok tidak terinstall")
+                      }
+                  }
+              }
+
+              private fun setupSpeech() {
+                  if (!SpeechRecognizer.isRecognitionAvailable(this)) return
+                  speech = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                      setRecognitionListener(object : RecognitionListener {
+                          override fun onReadyForSpeech(p: Bundle?) {}
+                          override fun onBeginningOfSpeech() {}
+                          override fun onRmsChanged(rmsdB: Float) {}
+                          override fun onBufferReceived(buffer: ByteArray?) {}
+                          override fun onEndOfSpeech() { restartSpeech() }
+                          override fun onError(error: Int) { restartSpeech() }
+                          override fun onResults(results: Bundle?) {
+                              val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.lowercase() ?: ""
+                              handleVoice(text)
+                              restartSpeech()
+                          }
+                          override fun onPartialResults(partialResults: Bundle?) {}
+                          override fun onEvent(eventType: Int, params: Bundle?) {}
+                      })
+                  }
+                  restartSpeech()
+              }
+
+              private fun restartSpeech() {
+                  val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                  }
+                  try { speech?.startListening(intent) } catch (_: Exception) {}
+              }
+
+              private fun handleVoice(text: String) {
+                  if (text.isBlank()) return
+                  tvStatus.text = "Anda: $text"
+                  when {
+                      text.contains("menari") || text.contains("dance") -> { setPose(RobotView.Pose.DANCE, "MENARI", 5000); voice.speak("Ayo berdansa!") }
+                      text.contains("melambai") || text.contains("lambai") -> { setPose(RobotView.Pose.WAVE, "MELAMBAI", 2500); voice.speak("Sampai jumpa!") }
+                      text.contains("hormat") || text.contains("siap") -> { setPose(RobotView.Pose.SALUTE, "HORMAT", 2000); voice.speak("Siap komandan!") }
+                      text.contains("sapa") || text.contains("greet") -> { setPose(RobotView.Pose.GREET, "SAPA", 3000); voice.speak("Halo!") }
+                      text.contains("siaga") || text.contains("standby") -> { setPose(RobotView.Pose.STANDBY, "SIAGA"); voice.speak("Sistem siaga.") }
+                      text.contains("otonom") -> { setPose(RobotView.Pose.AUTONOMOUS, "OTONOM"); voice.speak("Mode otonom aktif.") }
+                      text.contains("pertunjukan") || text.contains("show") -> { setPose(RobotView.Pose.SHOW, "SHOW", 7000); voice.speak("Pertunjukan!") }
+                      text.contains("bicara") || text.contains("talk") -> { setPose(RobotView.Pose.TALK, "BICARA", 5000); voice.speak("Berbicara aktif.") }
+                      text.contains("fokus") -> { setPose(RobotView.Pose.FOCUS_NEAR, "FOKUS", 4000); voice.speak("Fokus dekat.") }
+                      text.contains("drone") -> { droneActive = !droneActive; robotView.droneActive = droneActive; voice.speak(if (droneActive) "Drone aktif" else "Drone nonaktif") }
+                      text.contains("idle") -> setPose(RobotView.Pose.IDLE, "IDLE")
+                  }
+              }
+
+              private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+              override fun onDestroy() {
+                  speech?.destroy()
+                  voice.shutdown()
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: |
+          cd $GITHUB_WORKSPACE
+          gradle assembleDebug --no-daemon --stacktrace 2>&1
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARIA-Jarvis-APK
+          path: app/build/outputs/apk/debug/*.apk
